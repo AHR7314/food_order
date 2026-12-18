@@ -37,7 +37,7 @@ class DiscountCodeForm(BootstrapMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         # فقط رستوران‌های خود صاحب
         if owner is not None:
-            self.fields['restaurant'].queryset = Restaurant.objects.filter(owner=owner)
+            self.fields['restaurant'].queryset = Restaurant.objects.owned_by(owner)
         for name in ('valid_from', 'valid_to'):
             self.fields[name].input_formats = ['%Y-%m-%dT%H:%M']
 

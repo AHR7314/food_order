@@ -6,7 +6,7 @@ from .models import User
 
 
 class BootstrapMixin:
-    """به همه‌ی فیلدهای فرم کلاس Bootstrap می‌دهد."""
+    
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

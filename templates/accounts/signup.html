@@ -1,14 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}ثبت‌نام{% endblock %}
+{% load i18n %}
+{% block title %}{% trans "Sign up" %}{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-md-6">
     <div class="card shadow-sm"><div class="card-body">
-      <h3 class="mb-3">ثبت‌نام</h3>
+      <h3 class="mb-3">{% trans "Sign up" %}</h3>
       <form method="post">
         {% csrf_token %}
         {% include 'includes/form_fields.html' %}
-        <button class="btn btn-primary w-100">ثبت‌نام</button>
+        <button class="btn btn-primary w-100">{% trans "Sign up" %}</button>
       </form>
     </div></div>
   </div>

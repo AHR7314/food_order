@@ -1,5 +1,4 @@
 from django.contrib import messages
-from django.db.models import Q
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.translation import gettext as _
 
@@ -13,11 +12,7 @@ from .models import Restaurant, Food
 
 def restaurant_list(request):
     q = request.GET.get('q', '').strip()
-    restaurants = Restaurant.objects.order_by('name')
-    if q:
-        restaurants = restaurants.filter(
-            Q(name__icontains=q) | Q(foods__name__icontains=q)
-        ).distinct()
+    restaurants = Restaurant.objects.search(q).order_by('name')
     return render(request, 'restaurants/restaurant_list.html',
                   {'restaurants': restaurants, 'q': q})
 
@@ -33,7 +28,7 @@ def restaurant_detail(request, pk):
 
 @role_required(User.Role.OWNER)
 def owner_dashboard(request):
-    restaurants = request.user.restaurants.prefetch_related('foods')
+    restaurants = Restaurant.objects.owned_by(request.user).prefetch_related('foods')
     return render(request, 'restaurants/owner_dashboard.html',
                   {'restaurants': restaurants})
 
@@ -56,8 +51,7 @@ def restaurant_create(request):
 
 @role_required(User.Role.OWNER)
 def restaurant_edit(request, pk):
-    # فقط رستوران خود کاربر؛ برای رستوران دیگران ۴۰۴ می‌دهد
-    restaurant = get_object_or_404(Restaurant, pk=pk, owner=request.user)
+    restaurant = get_object_or_404(Restaurant.objects.owned_by(request.user), pk=pk)
     if request.method == 'POST':
         form = RestaurantForm(request.POST, instance=restaurant)
         if form.is_valid():
@@ -72,7 +66,7 @@ def restaurant_edit(request, pk):
 
 @role_required(User.Role.OWNER)
 def food_create(request, restaurant_pk):
-    restaurant = get_object_or_404(Restaurant, pk=restaurant_pk, owner=request.user)
+    restaurant = get_object_or_404(Restaurant.objects.owned_by(request.user), pk=restaurant_pk)
     if request.method == 'POST':
         form = FoodForm(request.POST, request.FILES)
         if form.is_valid():
@@ -89,7 +83,7 @@ def food_create(request, restaurant_pk):
 
 @role_required(User.Role.OWNER)
 def food_edit(request, pk):
-    food = get_object_or_404(Food, pk=pk, restaurant__owner=request.user)
+    food = get_object_or_404(Food.objects.owned_by(request.user), pk=pk)
     if request.method == 'POST':
         form = FoodForm(request.POST, request.FILES, instance=food)
         if form.is_valid():
@@ -104,7 +98,7 @@ def food_edit(request, pk):
 
 @role_required(User.Role.OWNER)
 def food_delete(request, pk):
-    food = get_object_or_404(Food, pk=pk, restaurant__owner=request.user)
+    food = get_object_or_404(Food.objects.owned_by(request.user), pk=pk)
     if request.method == 'POST':
         food.delete()
         messages.success(request, _('Food deleted successfully.'))
