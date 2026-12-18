@@ -16,7 +16,7 @@ def signup(request):
         if form.is_valid():
             user = form.save()
             login(request, user)
-            messages.success(request, 'ثبت‌نام با موفقیت انجام شد.')
+            messages.success(request, _('Registration completed successfully.'))
             return redirect('home')
     else:
         form = SignUpForm()
