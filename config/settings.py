@@ -56,6 +56,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'config.middleware.RequestLogMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -165,3 +166,55 @@ LANGUAGE_COOKIE_SAMESITE = 'Lax'
 # هنگام انتشار روی HTTPS این دو را فعال کنید (روی http محلی فعالشان نکنید، ورود کار نمی‌کند):
 # SESSION_COOKIE_SECURE = True
 # CSRF_COOKIE_SECURE = True
+
+
+# ----- لاگ (logging) -----
+LOG_DIR = BASE_DIR / 'logs'
+LOG_DIR.mkdir(exist_ok=True)
+
+_LOG_HANDLERS = ['console', 'app_file', 'error_file']
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {
+            'format': '{asctime} | {levelname:<8} | {name} | {message}',
+            'style': '{',
+            'datefmt': '%Y-%m-%d %H:%M:%S',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'standard',
+            'level': 'INFO',
+        },
+        'app_file': {                         # همه‌ی رویدادها (از DEBUG به بالا)
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'app.log',
+            'formatter': 'standard',
+            'encoding': 'utf-8',
+            'delay': True,
+            'level': 'DEBUG',
+        },
+        'error_file': {                       # فقط هشدارها و خطاها
+            'class': 'logging.FileHandler',
+            'filename': LOG_DIR / 'errors.log',
+            'formatter': 'standard',
+            'encoding': 'utf-8',
+            'delay': True,
+            'level': 'WARNING',
+        },
+    },
+    'loggers': {
+        'accounts': {'handlers': _LOG_HANDLERS, 'level': 'DEBUG', 'propagate': False},
+        'restaurants': {'handlers': _LOG_HANDLERS, 'level': 'DEBUG', 'propagate': False},
+        'orders': {'handlers': _LOG_HANDLERS, 'level': 'DEBUG', 'propagate': False},
+        # لاگ درخواست‌ها (middleware): فقط فایل، چون runserver خودش در کنسول نشان می‌دهد
+        'config': {'handlers': ['app_file', 'error_file'], 'level': 'INFO', 'propagate': False},
+        # خطاهای ۵۰۰ خود Django با traceback (۴۰۳ و ۴۰۴ را middleware خودمان کوتاه ثبت می‌کند)
+        'django.request': {'handlers': _LOG_HANDLERS, 'level': 'ERROR', 'propagate': False},
+        'django.security': {'handlers': _LOG_HANDLERS, 'level': 'WARNING', 'propagate': False},
+    },
+}

@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
@@ -6,6 +8,8 @@ from django.utils.translation import gettext, gettext_lazy as _
 from restaurants.models import Restaurant, Food
 from .exceptions import OrderError
 from .utils import calculate_prices
+
+logger = logging.getLogger(__name__)
 
 
 # ====================== کد تخفیف ======================
@@ -29,14 +33,20 @@ class DiscountCodeManager(models.Manager):
         try:
             discount = self.get(code=code)
         except self.model.DoesNotExist:
+            logger.info('Discount rejected: code=%r reason=not_found', code)
             return None, gettext('Invalid discount code.')
         if not discount.is_active:
+            logger.info('Discount rejected: code=%r reason=inactive', code)
             return None, gettext('This discount code is not active.')
         now = timezone.now()
         if not (discount.valid_from <= now <= discount.valid_to):
+            logger.info('Discount rejected: code=%r reason=expired', code)
             return None, gettext('This discount code has expired or is not valid yet.')
         if discount.restaurant_id != restaurant.id:
+            logger.info('Discount rejected: code=%r reason=wrong_restaurant restaurant=%s',
+                        code, restaurant.pk)
             return None, gettext('This discount code cannot be used for this restaurant.')
+        logger.debug('Discount accepted: code=%r restaurant=%s', code, restaurant.pk)
         return discount, None
 
 
@@ -91,10 +101,12 @@ class Cart(models.Model):
         """افزودن غذا: تعداد زیاد می‌شود یا آیتم جدید ساخته می‌شود."""
         if clear_first:
             self.items.all().delete()
+            logger.info('Cart cleared (restaurant switch): user=%s', self.user_id)
         item, created = CartItem.objects.get_or_create(cart=self, food=food)
         if not created:
             item.quantity += 1
             item.save(update_fields=['quantity'])
+        logger.debug('Cart add: user=%s food=%s quantity=%s', self.user_id, food.pk, item.quantity)
         return item
 
 
@@ -127,8 +139,10 @@ class OrderManager(models.Manager):
 
         # سبد خالی؟
         if not items:
+            logger.warning('Order rejected: user=%s reason=empty_cart', cart.user_id)
             raise OrderError(gettext('Your cart is empty.'))
         if len({item.food.restaurant_id for item in items}) > 1:
+            logger.warning('Order rejected: user=%s reason=multiple_restaurants', cart.user_id)
             raise OrderError(gettext('Your cart contains foods from more than one restaurant.'))
         restaurant = items[0].food.restaurant
 
@@ -137,35 +151,50 @@ class OrderManager(models.Manager):
         if unavailable:
             for item in unavailable:
                 item.delete()
+            logger.warning('Order rejected: user=%s reason=unavailable_foods foods=%s',
+                           cart.user_id, [item.food_id for item in unavailable])
             raise OrderError(gettext(
                 'Some foods are no longer available and were removed from your cart.'))
 
         # اعتبارسنجی مجدد کد تخفیف در لحظه‌ی ثبت
         if discount is not None:
-            discount, error = DiscountCode.objects.validate(discount.code, restaurant)
+            discount_code_value = discount.code
+            discount, error = DiscountCode.objects.validate(discount_code_value, restaurant)
             if error:
+                logger.warning('Order rejected: user=%s reason=invalid_discount code=%r',
+                               cart.user_id, discount_code_value)
                 raise OrderError(gettext(
                     'The discount code is no longer valid. Please review your cart.'))
 
         total, _discount_amount, final_price = calculate_prices(items, discount)
 
         # تراکنش اتمیک: یا همه‌چیز انجام می‌شود یا هیچ‌چیز
-        with transaction.atomic():
-            order = self.create(
-                user=cart.user,
-                restaurant=restaurant,
-                discount_code=discount,
-                status=Order.Status.PREPARING,
-                delivery_address=delivery_address,
-                total_price=total,
-                final_price=final_price,
-            )
-            OrderItem.objects.bulk_create([
-                OrderItem(order=order, food=item.food, food_name=item.food.name,
-                          price=item.food.price, quantity=item.quantity)
-                for item in items
-            ])
-            cart.items.all().delete()
+        try:
+            with transaction.atomic():
+                order = self.create(
+                    user=cart.user,
+                    restaurant=restaurant,
+                    discount_code=discount,
+                    status=Order.Status.PREPARING,
+                    delivery_address=delivery_address,
+                    total_price=total,
+                    final_price=final_price,
+                )
+                OrderItem.objects.bulk_create([
+                    OrderItem(order=order, food=item.food, food_name=item.food.name,
+                              price=item.food.price, quantity=item.quantity)
+                    for item in items
+                ])
+                cart.items.all().delete()
+        except Exception:
+            # تراکنش برگردانده شده است؛ خطا همراه با جزئیات ثبت و دوباره پرتاب می‌شود
+            logger.exception('Order creation failed (rolled back): user=%s restaurant=%s',
+                             cart.user_id, restaurant.pk)
+            raise
+
+        logger.info('Order created: id=%s user=%s restaurant=%s items=%s total=%s final=%s discount=%s',
+                    order.pk, cart.user_id, restaurant.pk, len(items), total, final_price,
+                    discount.code if discount else '-')
         return order
 
 
@@ -210,21 +239,29 @@ class Order(models.Model):
     def allowed_next_statuses(self):
         return self.ALLOWED_TRANSITIONS.get(self.status, [])
 
-    def change_status(self, new_status):
+    def change_status(self, new_status, by=None):
         """تغییر وضعیت توسط رستوران؛ در صورت نقض قانون OrderError می‌دهد."""
         if self.is_final:
+            logger.warning('Status change rejected: order=%s status=%s requested=%s reason=final by=%s',
+                           self.pk, self.status, new_status, by)
             raise OrderError(gettext('This order is closed and cannot be changed.'))
         if new_status not in self.allowed_next_statuses():
+            logger.warning('Status change rejected: order=%s status=%s requested=%s reason=not_allowed by=%s',
+                           self.pk, self.status, new_status, by)
             raise OrderError(gettext('Invalid status change.'))
+        old_status = self.status
         self.status = new_status
         self.save(update_fields=['status'])
+        logger.info('Order status changed: order=%s %s->%s by=%s', self.pk, old_status, new_status, by)
 
-    def cancel_by_customer(self):
+    def cancel_by_customer(self, by=None):
         """لغو توسط مشتری فقط در وضعیت preparing (نمودار ۵)."""
         if self.status != self.Status.PREPARING:
+            logger.warning('Cancel rejected: order=%s status=%s by=%s', self.pk, self.status, by)
             raise OrderError(gettext('This order can no longer be canceled.'))
         self.status = self.Status.CANCELED
         self.save(update_fields=['status'])
+        logger.info('Order canceled by customer: order=%s by=%s', self.pk, by)
 
 
 class OrderItem(models.Model):
