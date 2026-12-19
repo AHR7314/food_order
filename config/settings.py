@@ -153,3 +153,15 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 from django.contrib.messages import constants as message_constants
 
 MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
+
+# ----- مدیریت session و cookie -----
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14      # ۱۴ روز (برای «مرا به خاطر بسپار»)
+SESSION_COOKIE_HTTPONLY = True              # جاوااسکریپت به کوکی session دسترسی ندارد
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+LANGUAGE_COOKIE_AGE = 60 * 60 * 24 * 365    # ۱ سال
+LANGUAGE_COOKIE_SAMESITE = 'Lax'
+
+# هنگام انتشار روی HTTPS این دو را فعال کنید (روی http محلی فعالشان نکنید، ورود کار نمی‌کند):
+# SESSION_COOKIE_SECURE = True
+# CSRF_COOKIE_SECURE = True

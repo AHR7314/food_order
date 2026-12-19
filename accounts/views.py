@@ -1,10 +1,11 @@
-from django.shortcuts import render
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth.views import LoginView
 from django.shortcuts import render, redirect
 from django.utils.translation import gettext as _
 
-from .forms import SignUpForm
+from .forms import SignUpForm, LoginForm
 
 
 def signup(request):
@@ -22,3 +23,19 @@ def signup(request):
         form = SignUpForm()
 
     return render(request, 'accounts/signup.html', {'form': form})
+
+
+class RememberMeLoginView(LoginView):
+    """ورود با گزینه‌ی «مرا به خاطر بسپار» (مدیریت طول عمر session)."""
+    template_name = 'accounts/login.html'
+    authentication_form = LoginForm
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        if form.cleaned_data.get('remember_me'):
+            # session تا SESSION_COOKIE_AGE (۱۴ روز) می‌ماند
+            self.request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+        else:
+            # session با بسته شدن مرورگر پایان می‌یابد
+            self.request.session.set_expiry(0)
+        return response

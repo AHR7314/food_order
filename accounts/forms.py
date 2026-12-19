@@ -35,4 +35,4 @@ class SignUpForm(BootstrapMixin, UserCreationForm):
 
 
 class LoginForm(BootstrapMixin, AuthenticationForm):
-    pass
+    remember_me = forms.BooleanField(required=False, label=_('Remember me'))
