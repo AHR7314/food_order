@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect, get_object_or_404
@@ -12,6 +14,14 @@ from .forms import CheckoutForm, DiscountCodeForm
 from .models import Cart, CartItem, DiscountCode, Order
 from .utils import calculate_prices
 
+logger = logging.getLogger(__name__)
+
+
+def _forbid(request, what, pk):
+    """تلاش برای دسترسی به داده‌ی دیگران: ثبت هشدار و خطای ۴۰۳"""
+    logger.warning('Forbidden: user=%s tried to access %s #%s', request.user.username, what, pk)
+    raise PermissionDenied
+
 
 # ====================== سبد خرید (نمودار ۱) ======================
 
@@ -21,6 +31,7 @@ def add_to_cart(request, food_id):
     food = get_object_or_404(Food.objects.select_related('restaurant'), pk=food_id)
 
     if not food.is_available:
+        logger.info('Add to cart rejected: food=%s unavailable user=%s', food.pk, request.user.username)
         messages.error(request, _('This food is not available.'))
         return redirect('restaurants:detail', pk=food.restaurant_id)
 
@@ -29,6 +40,8 @@ def add_to_cart(request, food_id):
     # قانون یک سبد = یک رستوران
     other_restaurant = cart.other_restaurant_of(food)
     if other_restaurant is not None and request.POST.get('confirm_clear') != '1':
+        logger.info('Cart conflict: user=%s food=%s current_restaurant=%s',
+                    request.user.username, food.pk, other_restaurant.pk)
         return render(request, 'orders/cart_conflict.html',
                       {'food': food, 'current_restaurant': other_restaurant})
 
@@ -73,6 +86,7 @@ def cart_detail(request):
 def cart_item_update(request, pk):
     item = get_object_or_404(CartItem, pk=pk, cart__user=request.user)
     action = request.POST.get('action')
+    logger.debug('Cart item update: user=%s item=%s action=%s', request.user.username, pk, action)
     if action == 'inc':
         item.quantity += 1
         item.save()
@@ -90,6 +104,7 @@ def cart_item_update(request, pk):
 def cart_item_remove(request, pk):
     item = get_object_or_404(CartItem, pk=pk, cart__user=request.user)
     item.delete()
+    logger.debug('Cart item removed: user=%s item=%s', request.user.username, pk)
     return redirect('orders:cart')
 
 
@@ -110,6 +125,7 @@ def apply_discount(request):
         messages.error(request, error)
     else:
         request.session['discount_code_id'] = discount.pk
+        logger.info('Discount applied: code=%s user=%s', discount.code, request.user.username)
         messages.success(request, _('Discount code applied.'))
     return redirect('orders:cart')
 
@@ -118,6 +134,7 @@ def apply_discount(request):
 @role_required(User.Role.CUSTOMER)
 def remove_discount(request):
     request.session.pop('discount_code_id', None)
+    logger.debug('Discount removed: user=%s', request.user.username)
     messages.success(request, _('Discount code removed.'))
     return redirect('orders:cart')
 
@@ -148,6 +165,7 @@ def place_order(request):
         order = Order.objects.create_from_cart(
             cart, form.cleaned_data['delivery_address'], discount)
     except OrderError as error:
+        # علت دقیق رد شدن در Manager ثبت شده است
         messages.error(request, str(error))
         return redirect('orders:cart')
 
@@ -175,7 +193,7 @@ def order_list(request):
 def order_detail(request, pk):
     order = get_object_or_404(Order.objects.select_related('restaurant', 'discount_code'), pk=pk)
     if order.user_id != request.user.id:
-        raise PermissionDenied
+        _forbid(request, 'order', pk)
     items, discount_amount = _order_totals(order)
     return render(request, 'orders/order_detail.html', {
         'order': order, 'items': items, 'discount_amount': discount_amount,
@@ -188,9 +206,9 @@ def order_detail(request, pk):
 def order_cancel(request, pk):
     order = get_object_or_404(Order, pk=pk)
     if order.user_id != request.user.id:
-        raise PermissionDenied
+        _forbid(request, 'order', pk)
     try:
-        order.cancel_by_customer()
+        order.cancel_by_customer(by=request.user)
     except OrderError as error:
         messages.error(request, str(error))
     else:
@@ -215,7 +233,7 @@ def owner_order_detail(request, pk):
     order = get_object_or_404(
         Order.objects.select_related('user', 'restaurant', 'discount_code'), pk=pk)
     if order.restaurant.owner_id != request.user.id:
-        raise PermissionDenied
+        _forbid(request, 'order', pk)
     items, discount_amount = _order_totals(order)
     next_statuses = [(s, Order.Status(s).label) for s in order.allowed_next_statuses()]
     return render(request, 'orders/owner_order_detail.html', {
@@ -228,9 +246,9 @@ def owner_order_detail(request, pk):
 def owner_order_set_status(request, pk):
     order = get_object_or_404(Order.objects.select_related('restaurant'), pk=pk)
     if order.restaurant.owner_id != request.user.id:
-        raise PermissionDenied
+        _forbid(request, 'order', pk)
     try:
-        order.change_status(request.POST.get('status'))
+        order.change_status(request.POST.get('status'), by=request.user)
     except OrderError as error:
         messages.error(request, str(error))
     else:
@@ -250,7 +268,9 @@ def discount_list(request):
 def discount_create(request):
     form = DiscountCodeForm(request.POST or None, owner=request.user)
     if request.method == 'POST' and form.is_valid():
-        form.save()
+        code = form.save()
+        logger.info('Discount code created: id=%s code=%s restaurant=%s by=%s',
+                    code.pk, code.code, code.restaurant_id, request.user.username)
         messages.success(request, _('Discount code created successfully.'))
         return redirect('orders:discount_list')
     return render(request, 'orders/form.html',
@@ -263,6 +283,8 @@ def discount_edit(request, pk):
     form = DiscountCodeForm(request.POST or None, instance=code, owner=request.user)
     if request.method == 'POST' and form.is_valid():
         form.save()
+        logger.info('Discount code updated: id=%s code=%s by=%s',
+                    code.pk, code.code, request.user.username)
         messages.success(request, _('Discount code updated successfully.'))
         return redirect('orders:discount_list')
     return render(request, 'orders/form.html',

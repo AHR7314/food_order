@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import quote, unquote
 
 from django.contrib import messages
@@ -9,6 +10,8 @@ from accounts.decorators import role_required
 from accounts.models import User
 from .forms import RestaurantForm, FoodForm
 from .models import Restaurant, Food
+
+logger = logging.getLogger(__name__)
 
 RECENT_SESSION_KEY = 'recent_restaurants'      # در session نگه‌داری می‌شود
 RECENT_LIMIT = 5
@@ -27,6 +30,8 @@ def _remember_recent(request, restaurant):
 
 def restaurant_list(request):
     q = request.GET.get('q', '').strip()[:100]
+    if q:
+        logger.debug('Search: q=%r user=%s', q, request.user.username or 'anonymous')
     restaurants = Restaurant.objects.search(q).order_by('name')
 
     recent_ids = request.session.get(RECENT_SESSION_KEY, [])
@@ -55,6 +60,7 @@ def restaurant_detail(request, pk):
 def clear_history(request):
     """پاک کردن «اخیراً دیده‌شده» (session) و «آخرین جستجو» (cookie)"""
     request.session.pop(RECENT_SESSION_KEY, None)
+    logger.debug('History cleared: user=%s', request.user.username or 'anonymous')
     response = redirect('home')
     response.delete_cookie(LAST_SEARCH_COOKIE, samesite='Lax')
     return response
@@ -77,6 +83,8 @@ def restaurant_create(request):
             restaurant = form.save(commit=False)
             restaurant.owner = request.user
             restaurant.save()
+            logger.info('Restaurant created: id=%s name=%r owner=%s',
+                        restaurant.pk, restaurant.name, request.user.username)
             messages.success(request, _('Restaurant created successfully.'))
             return redirect('restaurants:owner_dashboard')
     else:
@@ -92,6 +100,7 @@ def restaurant_edit(request, pk):
         form = RestaurantForm(request.POST, instance=restaurant)
         if form.is_valid():
             form.save()
+            logger.info('Restaurant updated: id=%s by=%s', restaurant.pk, request.user.username)
             messages.success(request, _('Restaurant updated successfully.'))
             return redirect('restaurants:owner_dashboard')
     else:
@@ -109,6 +118,8 @@ def food_create(request, restaurant_pk):
             food = form.save(commit=False)
             food.restaurant = restaurant
             food.save()
+            logger.info('Food created: id=%s name=%r restaurant=%s by=%s',
+                        food.pk, food.name, restaurant.pk, request.user.username)
             messages.success(request, _('Food added successfully.'))
             return redirect('restaurants:owner_dashboard')
     else:
@@ -124,6 +135,7 @@ def food_edit(request, pk):
         form = FoodForm(request.POST, request.FILES, instance=food)
         if form.is_valid():
             form.save()
+            logger.info('Food updated: id=%s by=%s', food.pk, request.user.username)
             messages.success(request, _('Food updated successfully.'))
             return redirect('restaurants:owner_dashboard')
     else:
@@ -136,7 +148,9 @@ def food_edit(request, pk):
 def food_delete(request, pk):
     food = get_object_or_404(Food.objects.owned_by(request.user), pk=pk)
     if request.method == 'POST':
+        food_id = food.pk
         food.delete()
+        logger.info('Food deleted: id=%s by=%s', food_id, request.user.username)
         messages.success(request, _('Food deleted successfully.'))
         return redirect('restaurants:owner_dashboard')
     return render(request, 'restaurants/food_confirm_delete.html', {'food': food})
