@@ -4,7 +4,7 @@
 {% block content %}
 <h2 class="mb-3">{% trans "Restaurants" %}</h2>
 
-<form method="get" class="row g-2 mb-4">
+<form method="get" class="row g-2 mb-3">
   <div class="col">
     <input type="text" name="q" value="{{ q }}" class="form-control"
            placeholder="{% trans 'Search by restaurant or food name' %}">
@@ -13,6 +13,27 @@
     <button class="btn btn-primary">{% trans "Search" %}</button>
   </div>
 </form>
+
+{% if recent_restaurants or last_search %}
+<div class="card shadow-sm mb-4"><div class="card-body py-2">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    {% if last_search and not q %}
+      <span class="text-muted small">{% trans "Last search" %}:</span>
+      <a class="badge text-bg-light border" href="?q={{ last_search|urlencode }}">{{ last_search }}</a>
+    {% endif %}
+    {% if recent_restaurants %}
+      <span class="text-muted small ms-3">{% trans "Recently viewed" %}:</span>
+      {% for r in recent_restaurants %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'restaurants:detail' r.pk %}">{{ r.name }}</a>
+      {% endfor %}
+    {% endif %}
+    <form method="post" action="{% url 'restaurants:clear_history' %}" class="ms-auto m-0">
+      {% csrf_token %}
+      <button class="btn btn-sm btn-link text-danger">{% trans "Clear history" %}</button>
+    </form>
+  </div>
+</div></div>
+{% endif %}
 
 <div class="row g-3">
   {% for restaurant in restaurants %}

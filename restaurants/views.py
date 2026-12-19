@@ -1,27 +1,63 @@
+from urllib.parse import quote, unquote
+
 from django.contrib import messages
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST
 
 from accounts.decorators import role_required
 from accounts.models import User
 from .forms import RestaurantForm, FoodForm
 from .models import Restaurant, Food
 
+RECENT_SESSION_KEY = 'recent_restaurants'      # در session نگه‌داری می‌شود
+RECENT_LIMIT = 5
+LAST_SEARCH_COOKIE = 'last_search'             # در cookie نگه‌داری می‌شود
+LAST_SEARCH_MAX_AGE = 30 * 24 * 60 * 60        # ۳۰ روز
+
+
+def _remember_recent(request, restaurant):
+    """رستوران را در ابتدای لیست «اخیراً دیده‌شده» session می‌گذارد."""
+    recent = [pk for pk in request.session.get(RECENT_SESSION_KEY, []) if pk != restaurant.pk]
+    recent.insert(0, restaurant.pk)
+    request.session[RECENT_SESSION_KEY] = recent[:RECENT_LIMIT]
+
 
 # ---------- بخش عمومی (مشتری و مهمان) ----------
 
 def restaurant_list(request):
-    q = request.GET.get('q', '').strip()
+    q = request.GET.get('q', '').strip()[:100]
     restaurants = Restaurant.objects.search(q).order_by('name')
-    return render(request, 'restaurants/restaurant_list.html',
-                  {'restaurants': restaurants, 'q': q})
+
+    recent_ids = request.session.get(RECENT_SESSION_KEY, [])
+    recent_restaurants = Restaurant.objects.from_ids(recent_ids)
+    last_search = unquote(request.COOKIES.get(LAST_SEARCH_COOKIE, ''))
+
+    response = render(request, 'restaurants/restaurant_list.html', {
+        'restaurants': restaurants, 'q': q,
+        'recent_restaurants': recent_restaurants, 'last_search': last_search})
+    if q:
+        # مقدار با quote کدگذاری می‌شود تا حروف فارسی در کوکی سالم بمانند
+        response.set_cookie(LAST_SEARCH_COOKIE, quote(q), max_age=LAST_SEARCH_MAX_AGE,
+                            httponly=True, samesite='Lax')
+    return response
 
 
 def restaurant_detail(request, pk):
     restaurant = get_object_or_404(Restaurant, pk=pk)
+    _remember_recent(request, restaurant)
     foods = restaurant.foods.all()
     return render(request, 'restaurants/restaurant_detail.html',
                   {'restaurant': restaurant, 'foods': foods})
+
+
+@require_POST
+def clear_history(request):
+    """پاک کردن «اخیراً دیده‌شده» (session) و «آخرین جستجو» (cookie)"""
+    request.session.pop(RECENT_SESSION_KEY, None)
+    response = redirect('home')
+    response.delete_cookie(LAST_SEARCH_COOKIE, samesite='Lax')
+    return response
 
 
 # ---------- بخش صاحب رستوران ----------

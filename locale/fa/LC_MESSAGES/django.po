@@ -398,3 +398,15 @@ msgstr "کدهای تخفیف"
 
 msgid "No discount codes yet."
 msgstr "هنوز کد تخفیفی تعریف نشده."
+
+msgid "Remember me"
+msgstr "مرا به خاطر بسپار"
+
+msgid "Last search"
+msgstr "آخرین جستجو"
+
+msgid "Recently viewed"
+msgstr "اخیراً دیده‌شده"
+
+msgid "Clear history"
+msgstr "پاک کردن تاریخچه"

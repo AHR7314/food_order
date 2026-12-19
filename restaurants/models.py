@@ -18,6 +18,10 @@ class RestaurantManager(models.Manager):
     def owned_by(self, user):
         return self.filter(owner=user)
 
+    def from_ids(self, ids):
+        found = self.in_bulk(ids)
+        return [found[pk] for pk in ids if pk in found]
+
 
 class FoodManager(models.Manager):
     """Manager غذا: غذاهای در دسترس و غذاهای متعلق به یک صاحب."""
