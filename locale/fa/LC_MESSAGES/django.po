@@ -410,3 +410,57 @@ msgstr "اخیراً دیده‌شده"
 
 msgid "Clear history"
 msgstr "پاک کردن تاریخچه"
+
+msgid "Verify your email address"
+msgstr "تأیید آدرس ایمیل"
+
+msgid "Hello %(username)s,"
+msgstr "سلام %(username)s،"
+
+msgid "Thank you for registering. Please confirm your email address by opening the link below:"
+msgstr "از ثبت‌نام شما سپاسگزاریم. لطفاً با باز کردن لینک زیر آدرس ایمیل خود را تأیید کنید:"
+
+msgid "This link is valid for 3 days. If you did not register, ignore this email."
+msgstr "این لینک ۳ روز اعتبار دارد. اگر شما ثبت‌نام نکرده‌اید، این ایمیل را نادیده بگیرید."
+
+msgid "A user with this email already exists."
+msgstr "کاربری با این ایمیل قبلاً ثبت شده است."
+
+msgid "Please verify your email address first. Check your inbox or request a new link."
+msgstr "لطفاً ابتدا آدرس ایمیل خود را تأیید کنید. صندوق ورودی را بررسی کنید یا لینک جدید بخواهید."
+
+msgid "Your email has been verified. You can log in now."
+msgstr "ایمیل شما تأیید شد. اکنون می‌توانید وارد شوید."
+
+msgid "Check your email"
+msgstr "ایمیل خود را بررسی کنید"
+
+msgid "We have sent a verification link to %(email)s. Open it to activate your account."
+msgstr "لینک تأیید به %(email)s ارسال شد. برای فعال‌سازی حساب آن را باز کنید."
+
+msgid "If this email belongs to an account waiting for verification, a new link has been sent to it."
+msgstr "اگر این ایمیل متعلق به حسابی در انتظار تأیید باشد، لینک جدیدی برای آن ارسال شد."
+
+msgid "We could not send the email right now. Please use the resend page."
+msgstr "ارسال ایمیل در حال حاضر ممکن نشد. لطفاً از صفحه‌ی ارسال دوباره استفاده کنید."
+
+msgid "Invalid or expired link"
+msgstr "لینک نامعتبر یا منقضی"
+
+msgid "The verification link is invalid or has expired."
+msgstr "لینک تأیید نامعتبر است یا منقضی شده."
+
+msgid "Resend verification email"
+msgstr "ارسال دوباره‌ی ایمیل تأیید"
+
+msgid "Send"
+msgstr "ارسال"
+
+msgid "Back to login"
+msgstr "بازگشت به ورود"
+
+msgid "Didn't receive the email?"
+msgstr "ایمیل را دریافت نکرده‌اید؟"
+
+msgid "Email verified"
+msgstr "ایمیل تأیید شده"

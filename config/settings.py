@@ -218,3 +218,21 @@ LOGGING = {
         'django.security': {'handlers': _LOG_HANDLERS, 'level': 'WARNING', 'propagate': False},
     },
 }
+
+
+DEFAULT_FROM_EMAIL = 'Food Order <noreply@foodorder.local>'
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24 * 3     # اعتبار لینک تأیید: ۳ روز
+
+if os.environ.get('EMAIL_HOST_USER'):
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': 'smtp.gmail.com',
+                'port': 587,
+                'use_tls': True,
+                'username': os.environ['EMAIL_HOST_USER'],
+                'password': os.environ.get('EMAIL_HOST_PASSWORD', ''),
+            },
+        },
+    }

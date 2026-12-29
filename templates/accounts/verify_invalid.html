@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% load i18n %}
+{% block title %}{% trans "Invalid or expired link" %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card shadow-sm"><div class="card-body text-center">
+      <h3 class="mb-3">{% trans "Invalid or expired link" %}</h3>
+      <div class="alert alert-danger">{% trans "The verification link is invalid or has expired." %}</div>
+      <a class="btn btn-primary" href="{% url 'accounts:resend_verification' %}">{% trans "Resend verification email" %}</a>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

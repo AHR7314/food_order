@@ -1,0 +1,8 @@
+{% load i18n %}{% autoescape off %}{% blocktrans with username=user.username %}Hello {{ username }},{% endblocktrans %}
+
+{% trans "Thank you for registering. Please confirm your email address by opening the link below:" %}
+
+{{ link }}
+
+{% trans "This link is valid for 3 days. If you did not register, ignore this email." %}
+{% endautoescape %}
