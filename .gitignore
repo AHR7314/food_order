@@ -7,3 +7,7 @@ media/
 logs/
 htmlcov/
 .coverage
+db.sqlite3
+data.json
+*.dump
+*.bundle
